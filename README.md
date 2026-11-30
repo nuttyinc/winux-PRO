@@ -29,6 +29,6 @@ Run `python3 -m winux_pro` from the repository. Build the Bottles Next engine wi
 
 Run `python3 -m unittest discover -s tests -v`. On an active display, run `python3 -m winux_pro --check-ui`. The Linux workflow tests installing the app, creates a Wine prefix, builds and packages the upstream engine, and runs a separate Bottles Next lifecycle check.
 
-The [Winux Pro site](https://nuttyinc.github.io/winux-PRO/) uses the files in `site/`. GitHub Pages uses the **GitHub Actions** publishing source in [Pages settings](https://github.com/nuttyinc/winux-PRO/settings/pages). The release workflow publishes the first verified Linux bundle as `v1.0.0` and builds later version tags. Signed-in users can also download build artifacts from [Actions](https://github.com/nuttyinc/winux-PRO/actions/workflows/linux.yml).
+The [Winux Pro site](https://nuttyinc.github.io/winux-PRO/) uses the root `index.html` and assets in `site/`. The Pages workflow packages the site with a revision-pinned installer. The root of `main` also supports branch publishing in [Pages settings](https://github.com/nuttyinc/winux-PRO/settings/pages). The release workflow publishes the first verified Linux bundle as `v1.0.0` and builds later version tags. Signed-in users can also download build artifacts from [Actions](https://github.com/nuttyinc/winux-PRO/actions/workflows/linux.yml).
 
 Winux Pro is licensed under [GPL-3.0](LICENSE). Bottles Next and Soda retain their upstream licenses and attribution.

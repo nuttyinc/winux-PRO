@@ -1,5 +1,4 @@
 __pycache__/
 *.py[cod]
-/site/install.sh
 /engine/
 /dist/

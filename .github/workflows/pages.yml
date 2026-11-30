@@ -26,21 +26,34 @@ jobs:
       - uses: actions/configure-pages@v5
       - name: Package the site and pin its installer
         run: |
-          sed "s|refs/heads/main|$GITHUB_SHA|" install.sh > site/install.sh
-          bash -n site/install.sh
+          mkdir -p dist/pages/site
+          cp index.html .nojekyll dist/pages/
+          cp site/style.css site/install.js site/winux.svg dist/pages/site/
+          sed "s|refs/heads/main|$GITHUB_SHA|" install.sh > dist/pages/install.sh
+          bash -n dist/pages/install.sh
           node --check site/install.js
-          touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: dist/pages
       - uses: actions/deploy-pages@v4
         id: deploy
       - name: Verify the published files
         env:
           PAGE_URL: ${{ steps.deploy.outputs.page_url }}
         run: |
-          for name in index.html install.sh; do
-            curl --retry 5 --retry-delay 5 --retry-all-errors --fail --silent --show-error \
-              --location "${PAGE_URL%/}/$name" --output "$RUNNER_TEMP/$name"
-            cmp "site/$name" "$RUNNER_TEMP/$name"
+          for name in index.html install.sh site/style.css site/install.js site/winux.svg; do
+            downloaded="$RUNNER_TEMP/${name##*/}"
+            for attempt in {1..8}; do
+              if curl --fail --silent --show-error --location --max-time 15 \
+                "${PAGE_URL%/}/$name" --output "$downloaded" &&
+                { cmp -s "dist/pages/$name" "$downloaded" ||
+                  { [[ "$name" == install.sh ]] && cmp -s install.sh "$downloaded"; }; }; then
+                break
+              fi
+              if [[ "$attempt" == 8 ]]; then
+                echo "The published copy of $name did not match."
+                exit 1
+              fi
+              sleep 5
+            done
           done
