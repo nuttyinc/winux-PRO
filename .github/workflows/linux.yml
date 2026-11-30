@@ -1,0 +1,129 @@
+name: Linux build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK and Wine test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-gi python3-yaml gir1.2-gtk-4.0 xvfb xauth dbus-x11 desktop-file-utils wine wine64
+      - name: Test GTK, classic bottles, and installation
+        env:
+          GTK_A11Y: none
+          G_DEBUG: fatal-criticals
+        run: |
+          bash -n install.sh
+          bash -n scripts/build-next.sh
+          node --check site/install.js
+          /usr/bin/python3 -m unittest discover -s tests -v
+          /usr/bin/python3 -m winux_pro --version
+          timeout 30s xvfb-run -a dbus-run-session -- /usr/bin/python3 -m winux_pro --check-ui
+          timeout 120s xvfb-run -a /usr/bin/python3 scripts/smoke.py classic
+          export HOME="$(mktemp -d)"
+          export XDG_DATA_HOME="$HOME/data with spaces"
+          export XDG_CONFIG_HOME="$HOME/config"
+          bash install.sh
+          "$HOME/.local/bin/winux-pro" --version
+          desktop-file-validate "$XDG_DATA_HOME/applications/com.nuttyinc.WinuxPro.desktop"
+          bash install.sh
+          test -f "$XDG_CONFIG_HOME/systemd/user/winux-pro-recharge.timer"
+          test "$(find "$XDG_DATA_HOME/winux-pro/app" -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 1
+
+  engine:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    container: debian:bookworm
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl gcc-mingw-w64-x86-64 git libdbus-1-dev libssl-dev pkg-config protobuf-compiler
+      - uses: actions/checkout@v4
+      - name: Install Rust and the WineBridge target
+        shell: bash
+        run: |
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error https://sh.rustup.rs | sh -s -- -y --profile minimal --target x86_64-pc-windows-gnu
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build the pinned Bottles Next components
+        run: bash scripts/build-next.sh engine dist/bottles-next-source.tar.gz
+      - name: Verify and package the release
+        shell: bash
+        run: |
+          engine/bottles-next-cli --help | grep -F 'Bottles Next CLI'
+          engine/bottles-next-cli prefix create --help | grep -F -- '--winebridge'
+          engine/bottles-next-cli addons import --help | grep -F winebridge
+          bundle=winux-pro-linux-x86_64
+          mkdir -p "dist/$bundle/site"
+          cp -r LICENSE README.md install.sh winux_pro engine "dist/$bundle/"
+          cp site/winux.svg "dist/$bundle/site/"
+          tar -czf "dist/$bundle.tar.gz" -C dist "$bundle"
+          cd dist
+          sha256sum "$bundle.tar.gz" bottles-next-source.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winux-pro-linux-x86_64
+          path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS
+
+  next-smoke:
+    needs: [tests, engine]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: winux-pro-linux-x86_64
+          path: dist
+      - name: Install Wine libraries and GUI test tools
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-gi python3-yaml gir1.2-gtk-4.0 xvfb xauth wine wine64 wine32
+      - name: Verify the Next bottle lifecycle with the bundled engine
+        env:
+          GTK_A11Y: none
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          tar -xzf dist/winux-pro-linux-x86_64.tar.gz -C dist
+          cp -r dist/winux-pro-linux-x86_64/engine .
+          timeout 12m xvfb-run -a /usr/bin/python3 scripts/smoke.py next
+          export HOME="$(mktemp -d)"
+          export XDG_DATA_HOME="$HOME/data"
+          bash dist/winux-pro-linux-x86_64/install.sh
+          "$HOME/.local/bin/winux-pro" --version
+          test -x "$(find "$XDG_DATA_HOME/winux-pro/app" -name bottles-next-cli -print -quit)"
+
+  release:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    needs: [next-smoke]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: winux-pro-linux-x86_64
+          path: dist
+      - name: Publish Linux bundle and corresponding Bottles Next source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS --verify-tag --generate-notes
+          elif ! gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release create v1.0.0 dist/*.tar.gz dist/SHA256SUMS --target "$GITHUB_SHA" --generate-notes
+          fi

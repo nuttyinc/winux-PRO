@@ -1,0 +1,46 @@
+name: GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Package the site and pin its installer
+        run: |
+          sed "s|refs/heads/main|$GITHUB_SHA|" install.sh > site/install.sh
+          bash -n site/install.sh
+          node --check site/install.js
+          touch site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deploy
+      - name: Verify the published files
+        env:
+          PAGE_URL: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          for name in index.html install.sh; do
+            curl --retry 5 --retry-delay 5 --retry-all-errors --fail --silent --show-error \
+              --location "${PAGE_URL%/}/$name" --output "$RUNNER_TEMP/$name"
+            cmp "site/$name" "$RUNNER_TEMP/$name"
+          done

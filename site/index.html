@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Run Windows apps on Linux with Winux Pro, Bottles Next, and the Soda-based Nutty Redux Pro 1.0 runtime.">
+  <meta name="theme-color" content="#0e151c">
+  <link rel="icon" href="winux.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="install.js" defer></script>
+  <title>Winux Pro — Windows apps on Linux</title>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./"><img src="winux.svg" alt="" width="34" height="34"> winux <span>pro</span></a>
+      <nav aria-label="Main navigation">
+        <a href="#workspace">Workspace</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/nuttyinc/winux-PRO">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content">
+    <section class="hero wrap" aria-labelledby="title">
+      <div class="hero-copy">
+        <p class="kicker"><span></span> Winux Pro for Linux</p>
+        <h1 id="title">Windows apps.<br><em>On Linux.</em></h1>
+        <p class="intro">Run Windows software in separate bottles. Winux Pro brings the Bottles Next engine and a pinned Soda runtime together in a native Linux workspace.</p>
+        <div class="actions">
+          <a class="button primary" href="#install">Install Winux Pro <span aria-hidden="true">↓</span></a>
+          <a class="button secondary" href="#workspace">Explore features</a>
+        </div>
+        <p class="hero-note">Nutty Redux Pro 1.0 <span>·</span> x86_64 Linux</p>
+      </div>
+      <figure class="preview" aria-label="Illustration of the Winux Pro workspace">
+        <div class="window">
+          <div class="window-title"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Winux Pro</div>
+          <div class="window-body">
+            <div class="window-nav" aria-hidden="true">
+              <strong>winux pro</strong>
+              <span class="selected">Workspace</span><span>Library</span><span>Runners</span><span>Optimize</span><span>Recharge</span>
+            </div>
+            <div class="window-content">
+              <div class="toolbar"><span>Workspace</span><span class="mini-button">＋ New bottle</span></div>
+              <div class="window-page">
+                <h2>Windows workspace</h2>
+                <p>Manage bottles with Bottles Next.</p>
+                <div class="runtime-card">
+                  <img src="winux.svg" alt="" width="34" height="34">
+                  <div><b>Nutty Redux Pro 1.0</b><small>Bottles Next · Soda 11.0-5</small></div>
+                </div>
+                <div class="preview-bottle"><div><b>Creative apps</b><small>Standard storage</small></div><span>Open</span></div>
+                <div class="preview-bottle"><div><b>Game room</b><small>Standard storage</small></div><span>Open</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <figcaption>Winux Pro desktop interface</figcaption>
+      </figure>
+    </section>
+
+    <section id="workspace" class="section wrap" aria-labelledby="workspace-title">
+      <p class="kicker"><span></span> Workspace</p>
+      <h2 id="workspace-title">A place for every app.</h2>
+      <div class="features">
+        <article><span class="feature-icon" aria-hidden="true">▦</span><h3>Bottles Next</h3><p>Create Wine environments, launch EXE and MSI files, and inspect processes and prefix settings through the Bottles Next engine.</p></article>
+        <article><span class="feature-icon" aria-hidden="true">◈</span><h3>Nutty Redux Pro 1.0</h3><p>Use a pinned Soda 11.0-5 runtime with verified downloads and consistent per-bottle settings.</p></article>
+        <article><span class="feature-icon" aria-hidden="true">☷</span><h3>Classic bottle tools</h3><p>Import Wine prefixes, save program shortcuts, create snapshots, and use System Wine or Soda from the library.</p></article>
+        <article><span class="feature-icon" aria-hidden="true">≋</span><h3>Advanced tuning</h3><p>Set environment variables and control MangoHud and Gamescope in Next bottles. Check for classic Soda updates with Recharge.</p></article>
+      </div>
+    </section>
+
+    <section id="install" class="section wrap" aria-labelledby="install-title">
+      <div class="install">
+        <div>
+          <p class="kicker"><span></span> Installation</p>
+          <h2 id="install-title">Get Winux Pro.</h2>
+          <p>Use the Linux x86_64 release bundle for Bottles Next and its matching WineBridge. You’ll need Python 3.11 with security updates, GTK 4.6 or newer, and your distro’s Wine runtime libraries.</p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/nuttyinc/winux-PRO/releases">Linux bundles ↗</a>
+            <a class="button secondary" href="./install.sh" download="install.sh">Source installer</a>
+          </div>
+        </div>
+        <div class="setup">
+          <label for="distro">Linux distribution</label>
+          <select id="distro">
+            <option value="debian">Debian / Ubuntu</option>
+            <option value="fedora">Fedora</option>
+            <option value="arch">Arch Linux</option>
+          </select>
+          <div class="command"><pre><code id="dependencies">sudo apt install python3-gi gir1.2-gtk-4.0 python3-yaml curl wine</code></pre><button data-copy="dependencies" hidden>Copy</button></div>
+          <p>Extract the release bundle and run this command from its folder.</p>
+          <div class="command"><pre><code id="installer">bash install.sh</code></pre><button data-copy="installer" hidden>Copy</button></div>
+          <p id="copy-status" class="copy-status" role="status"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap answers" aria-labelledby="answers-title">
+      <h2 id="answers-title">Common questions</h2>
+      <details><summary>What is Nutty Redux Pro based on?</summary><p>Nutty Redux Pro 1.0 packages Soda 11.0-5 as the Winux Pro runtime. Compatibility depends on the Windows app, graphics stack, and host libraries.</p></details>
+      <details><summary>Can I use my existing Wine prefix?</summary><p>Open Library, choose Import a prefix, and select the folder containing <code>system.reg</code> and <code>drive_c</code>. Winux Pro makes a separate copy.</p></details>
+      <details><summary>Do bottles isolate Windows applications from Linux?</summary><p>Each bottle keeps its own Windows files and settings. Wine processes run with your Linux user’s permissions and can access host files. Run software from sources you trust.</p></details>
+      <details><summary>What does the source installer include?</summary><p>It installs the GTK app and classic bottle tools. The Linux bundle also includes Bottles Next and WineBridge. You can build the engine from source using the repository’s build script.</p></details>
+    </section>
+  </main>
+  <footer class="wrap footer">
+    <a class="brand" href="./"><img src="winux.svg" alt="" width="27" height="27"> winux <span>pro</span></a>
+    <div><a href="https://nuttyinc.github.io/winux/">Original Winux</a><a href="https://github.com/bottlesdevs/bottles-next">Bottles Next</a><a href="https://github.com/nuttyinc/winux-PRO/issues">Report an issue</a></div>
+  </footer>
+</body>
+</html>
