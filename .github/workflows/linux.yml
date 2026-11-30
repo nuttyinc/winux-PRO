@@ -48,7 +48,7 @@ jobs:
       - name: Install build dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends build-essential ca-certificates curl gcc-mingw-w64-x86-64 git libdbus-1-dev libssl-dev pkg-config protobuf-compiler
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl gcc-mingw-w64-x86-64 git libdbus-1-dev libprotobuf-dev libssl-dev pkg-config protobuf-compiler
       - uses: actions/checkout@v4
       - name: Install Rust and the WineBridge target
         shell: bash
