@@ -7,7 +7,7 @@ import re
 import shutil
 import subprocess
 import tarfile
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 from uuid import UUID
 
 from . import core
@@ -54,15 +54,26 @@ def _command(*args, timeout=90):
                XDG_CONFIG_HOME=str(config), XDG_RUNTIME_DIR=str(runtime))
     for name in ("WINEPREFIX", "WINEARCH", "WINE", "WINESERVER"):
         env.pop(name, None)
-    try:
-        result = subprocess.run([cli, *args], env=env, capture_output=True, text=True,
-                                errors="replace", timeout=timeout, check=False)
-    except subprocess.TimeoutExpired as error:
-        raise RuntimeError("Bottles Next exceeded the time limit. Refresh the workspace and retry.") from error
-    if result.returncode:
-        detail = result.stderr.strip() or result.stdout.strip()
-        raise RuntimeError(detail[-3000:] or f"Bottles Next exited with code {result.returncode}.")
-    return result.stdout
+    env.setdefault("WINEDEBUG", "-all")
+    # WineBridge can outlive the CLI and inherit these descriptors. Regular
+    # files let us read the CLI result without waiting for the session to stop.
+    with TemporaryFile() as output, TemporaryFile() as errors:
+        try:
+            result = subprocess.run([cli, *args], env=env, stdin=subprocess.DEVNULL,
+                                    stdout=output, stderr=errors, timeout=timeout, check=False)
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError("Bottles Next exceeded the time limit. Refresh the workspace and retry.") from error
+        if result.returncode:
+            detail = _read_capture(errors, limit=3000) or _read_capture(output, limit=3000)
+            raise RuntimeError(detail.strip() or f"Bottles Next exited with code {result.returncode}.")
+        return _read_capture(output)
+
+
+def _read_capture(stream, limit=None):
+    fd = stream.fileno()
+    size = os.fstat(fd).st_size
+    length = size if limit is None else min(size, limit)
+    return os.pread(fd, length, size - length).decode(errors="replace")
 
 
 def _names_path():

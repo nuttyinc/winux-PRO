@@ -1,5 +1,7 @@
+import os
 from pathlib import Path
 import shutil
+import signal
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
@@ -89,6 +91,18 @@ class NextEngineTests(unittest.TestCase):
              patch.object(core, "require_redux_arch"), \
              patch.object(core, "download_soda", side_effect=lambda _, dest: shutil.copyfile(source, dest)):
             self.assertEqual(next_engine.runtime_ids(), ("wine", "winebridge"))
+
+    def test_command_returns_while_wine_child_keeps_output_open(self):
+        cli = self.root / "mock-bottles-next"
+        cli.write_text('#!/bin/sh\nsleep 5 &\nprintf "%s\\n" "$!"\n')
+        cli.chmod(0o755)
+        with patch.object(next_engine, "executable", return_value=str(cli)), \
+             patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(self.root)}):
+            pid = int(next_engine._command("prefix", "list", timeout=1).strip())
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
 
 
 if __name__ == "__main__":
