@@ -1,4 +1,6 @@
 from pathlib import Path
+import shutil
+import tarfile
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -57,6 +59,36 @@ class NextEngineTests(unittest.TestCase):
         self.assertEqual(next_engine._local_addon(rows, next_engine.REDUX_NAME, "1.0.0", "runner"),
                          installed)
         self.assertIsNone(next_engine._local_addon(rows, next_engine.REDUX_NAME, "1.0.0", "winebridge"))
+
+    def test_next_addons_have_one_payload_directory(self):
+        runner = self.root / "runner"
+        binaries = runner / "bin"
+        binaries.mkdir(parents=True)
+        for name in ("wine", "wineserver"):
+            binary = binaries / name
+            binary.touch(mode=0o755)
+        source = self.root / "soda.tar.xz"
+        with tarfile.open(source, "w:xz") as archive:
+            archive.add(runner, arcname="upstream")
+        bridge = self.root / "WineBridge.exe"
+        bridge.touch()
+        expected = {
+            "wine": {"nutty-redux-pro", "nutty-redux-pro/bin", "nutty-redux-pro/bin/wine",
+                     "nutty-redux-pro/bin/wineserver"},
+            "winebridge": {"winebridge", "winebridge/bottles-winebridge.exe"},
+        }
+
+        def verify_archive(path, kind, _name, _version):
+            with tarfile.open(path) as archive:
+                self.assertEqual(set(archive.getnames()), expected[kind])
+            return kind
+
+        with patch.object(next_engine, "bridge_binary", return_value=bridge), \
+             patch.object(next_engine, "_command", return_value=""), \
+             patch.object(next_engine, "_import", side_effect=verify_archive), \
+             patch.object(core, "require_redux_arch"), \
+             patch.object(core, "download_soda", side_effect=lambda _, dest: shutil.copyfile(source, dest)):
+            self.assertEqual(next_engine.runtime_ids(), ("wine", "winebridge"))
 
 
 if __name__ == "__main__":

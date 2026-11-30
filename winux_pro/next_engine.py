@@ -116,7 +116,7 @@ def runtime_ids():
         if runner_id is None:
             archive = folder / "soda.tar.xz"
             core.download_soda(core.REDUX_ASSET, archive)
-            # Import a flat tree so that Next can resolve the runner's bin directory.
+            # Next treats the one top-level directory as the addon payload.
             tree = folder / "soda"
             tree.mkdir()
             with tarfile.open(archive) as source:
@@ -126,13 +126,15 @@ def runtime_ids():
             if root is None:
                 raise RuntimeError("The pinned Soda archive does not contain a Wine runner.")
             with tarfile.open(archive, "w:xz", preset=1) as target:
-                for item in sorted(root.iterdir()):
-                    target.add(item, arcname=item.name)
+                target.add(root, arcname="nutty-redux-pro")
             runner_id = _import(archive, "wine", REDUX_NAME, REDUX_VERSION)
         if bridge_id is None:
             archive = folder / "bridge.tar.gz"
+            payload = folder / "winebridge"
+            payload.mkdir()
+            shutil.copy2(bridge, payload / "bottles-winebridge.exe")
             with tarfile.open(archive, "w:gz") as target:
-                target.add(bridge, arcname="bottles-winebridge.exe")
+                target.add(payload, arcname="winebridge")
             bridge_id = _import(archive, "winebridge", BRIDGE_NAME, BRIDGE_VERSION)
     return runner_id, bridge_id
 

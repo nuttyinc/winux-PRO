@@ -23,10 +23,12 @@ REDUX = "nutty-redux-pro-1.0"
 REDUX_BASE = "soda-11.0-5"
 REDUX_ASSET = {
     "url": f"https://github.com/bottlesdevs/wine/releases/download/{REDUX_BASE}/{REDUX_BASE}-x86_64.tar.xz",
-    "file_checksum": "2dfc9cc56cee4b0874269e6dbc91c2f2",
+    "sha256": "63dfa05aee8be3a95bab4875a5dd69f432670ecb828491453bfc5e238e6f1595",
     "file_size": 154580296,
 }
-RUNNERS = {"nuttyredux": "Nutty Redux Pro 1.0", "soda": "Soda", "system": "System Wine"}
+LOCAL_RUNNER = "local-wine-runner"
+RUNNERS = {"nuttyredux": "Nutty Redux Pro 1.0", "soda": "Soda", "system": "System Wine",
+           "local": "Imported Wine build"}
 PROFILES = {"balanced": "Balanced", "performance": "Performance", "diagnostic": "Diagnostics"}
 DEPENDENCIES = {"corefonts": "Microsoft core fonts", "vcrun2022": "Visual C++ 2015–2022",
                 "dxvk": "DXVK (Direct3D 8–11)", "vkd3d": "VKD3D (Direct3D 12)"}
@@ -133,9 +135,14 @@ def install_soda():
 def download_soda(asset, archive):
     fetch(asset["url"], archive)
     with archive.open("rb") as stream:
-        checksum = hashlib.file_digest(stream, lambda: hashlib.md5(usedforsecurity=False)).hexdigest()
+        if "sha256" in asset:
+            expected = asset["sha256"]
+            digest = hashlib.file_digest(stream, "sha256")
+        else:
+            expected = asset["file_checksum"]
+            digest = hashlib.file_digest(stream, lambda: hashlib.md5(usedforsecurity=False))
     if (archive.stat().st_size != int(asset["file_size"])
-            or checksum != str(asset["file_checksum"]).lower()):
+            or digest.hexdigest() != str(expected).lower()):
         raise RuntimeError("The Soda archive failed the Bottles catalog integrity check.")
 
 
@@ -174,25 +181,25 @@ def install_runner(name, asset):
     return name
 
 
-def import_nuttyredux(source):
+def import_runner(source):
     source = Path(source).resolve(strict=True)
     if not valid_runner(source):
         raise ValueError("Select a compatible runner folder containing bin/wine and bin/wineserver.")
     MANAGED.mkdir(parents=True, exist_ok=True)
     if MANAGED.resolve().is_relative_to(source):
         raise ValueError("Choose a separate unpacked runner folder.")
-    target = MANAGED / REDUX
-    with lock("nuttyredux"):
+    target = MANAGED / LOCAL_RUNNER
+    with lock("local-runner"):
         if target.exists():
-            raise RuntimeError(f"A Nutty Redux Pro runner is already registered at {target}.")
-        with TemporaryDirectory(prefix=".nuttyredux-", dir=MANAGED) as staging:
+            raise RuntimeError(f"A local Wine build is already registered at {target}.")
+        with TemporaryDirectory(prefix=".import-", dir=MANAGED) as staging:
             copied = Path(staging) / "runner"
             shutil.copytree(source, copied, symlinks=True)
             if any(not (copied / "bin" / name).resolve().is_relative_to(copied.resolve())
                    for name in ("wine", "wineserver")) or not valid_runner(copied):
                 raise RuntimeError("Runner executables must resolve inside the imported folder.")
             copied.rename(target)
-    return "Local Nutty Redux Pro runner registered"
+    return "Local Wine build registered"
 
 
 def soda_installed():
@@ -212,13 +219,15 @@ def runner_choice(family):
         return versions[0]
     if family == "nuttyredux":
         return REDUX
+    if family == "local":
+        return LOCAL_RUNNER
     return "system"
 
 
 def runner_family(version):
     if version.startswith("soda-"):
         return "soda"
-    return "nuttyredux" if version == REDUX else "system"
+    return {REDUX: "nuttyredux", LOCAL_RUNNER: "local"}.get(version, "system")
 
 
 def runner_status():
@@ -226,6 +235,7 @@ def runner_status():
     return {
         "soda": soda[0] if soda else "Download the latest stable release",
         "nuttyredux": "Installed" if valid_runner(MANAGED / REDUX) else f"{REDUX_BASE} · x86_64",
+        "local": "Installed" if valid_runner(MANAGED / LOCAL_RUNNER) else "Register an unpacked Wine build.",
         "system": shutil.which("wine") or "Install Wine with your package manager",
     }
 
@@ -235,7 +245,7 @@ def runner_binary(version, binary):
         path = shutil.which(binary)
         if path:
             return path
-    elif version == REDUX or re.fullmatch(r"soda-\d+(?:\.\d+)*-\d+", version):
+    elif version in {REDUX, LOCAL_RUNNER} or re.fullmatch(r"soda-\d+(?:\.\d+)*-\d+", version):
         path = MANAGED / version / "bin" / binary
         if os.access(path, os.X_OK) and path.is_file():
             return str(path)

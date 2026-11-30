@@ -18,7 +18,7 @@ Use Python 3.11 or newer with the `tarfile` data filter security update, GTK 4.6
 
 - **Workspace.** Create a Bottles Next prefix, search bottles, run EXE or MSI files, view processes and DLL overrides, edit environment variables, and toggle the MangoHud and Gamescope wrappers. Creating the first bottle downloads Nutty Redux Pro 1.0.
 - **Library.** Create a classic Wine bottle or copy a prefix containing `system.reg` and `drive_c`. Save shortcuts, view launch logs, use Winetricks, and create snapshots that restore as new bottles. Close running Windows programs before importing a prefix or taking a snapshot.
-- **Runners.** Install Nutty Redux Pro 1.0, download the latest supported stable Soda for your architecture, or use System Wine. Nutty Redux Pro 1.0 uses the x86_64 [Soda 11.0-5](https://github.com/bottlesdevs/wine/releases/tag/soda-11.0-5) binary and its published size and checksum. Winux Pro supplies the versioned presets and runtime registration.
+- **Runners.** Install Nutty Redux Pro 1.0, download stable Soda, use System Wine, or import an unpacked Wine build. Nutty Redux Pro 1.0 verifies the published SHA-256 and size of the x86_64 [Soda 11.0-5](https://github.com/bottlesdevs/wine/releases/tag/soda-11.0-5) binary. Winux Pro supplies the launch preset and runtime registration.
 - **Optimize and Recharge.** Apply the classic Performance profile, use GameMode when available, and check the upstream Soda catalog on demand or with the opt-in systemd user timer.
 
 Bottles keep Windows files and configuration separate per prefix. Wine runs with your Linux user’s permissions. Winux Pro uses its own data directory and can coexist with original Winux and Bottles.

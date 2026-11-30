@@ -40,8 +40,8 @@ fi
             path.chmod(0o755)
 
     def test_library_and_snapshot_round_trip(self):
-        core.import_nuttyredux(self.source)
-        bottle = core.new_bottle("Game room", "nuttyredux", "balanced")
+        core.import_runner(self.source)
+        bottle = core.new_bottle("Game room", "local", "balanced")
         home = core.bottle_path(bottle)
         program = home / "prefix/drive_c/Setup.msi"
         program.touch()
@@ -54,7 +54,7 @@ fi
         restored = core.snapshot_restore(bottle, snapshot.name)
         self.assertEqual(restored["programs"], ["drive_c/Setup.msi"])
         self.assertEqual(restored["profile"], "performance")
-        self.assertEqual(restored["runner"], "nutty-redux-pro-1.0")
+        self.assertEqual(restored["runner"], core.LOCAL_RUNNER)
         self.assertTrue(core.exe_path(restored, restored["programs"][0]).is_file())
         self.assertTrue((core.bottle_path(restored) / "prefix/dosdevices/c:").is_symlink())
         core.archive_bottle(bottle)
@@ -85,3 +85,18 @@ fi
         status = core.read_json(core.STATE / "recharge.json")
         self.assertEqual(status["latest"], asset[0])
         self.assertEqual(status["error"], "offline")
+
+    def test_pinned_sha256_and_local_import_install_distinct_runners(self):
+        archive = self.source.parent / "pinned.tar.xz"
+        with tarfile.open(archive, "w:xz") as tar:
+            tar.add(self.source, arcname="runner")
+        asset = {"url": "https://example.invalid/soda", "file_size": archive.stat().st_size,
+                 "sha256": hashlib.sha256(archive.read_bytes()).hexdigest()}
+        core.import_runner(self.source)
+        self.assertFalse(core.valid_runner(core.MANAGED / core.REDUX))
+        with patch.object(core, "REDUX_ASSET", asset), \
+             patch.object(core, "require_redux_arch"), \
+             patch.object(core, "fetch", side_effect=lambda _url, target: target.write_bytes(archive.read_bytes())):
+            core.install_nuttyredux()
+        self.assertTrue(core.valid_runner(core.MANAGED / core.REDUX))
+        self.assertEqual(core.runner_family(core.LOCAL_RUNNER), "local")

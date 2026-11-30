@@ -185,8 +185,8 @@ class Winux(Gtk.Application):
                 self.refresh_next()
 
     def new_bottle_action(self):
-        if self.page in {"Workspace", "Next bottle"} and next_engine.executable():
-            if "next" not in self.jobs:
+        if self.page in {"Workspace", "Next bottle"}:
+            if next_engine.executable() and "next" not in self.jobs:
                 self.next_form()
         else:
             self.bottle_form()
@@ -199,7 +199,8 @@ class Winux(Gtk.Application):
                 widget.add_css_class("active")
         name = self.bottle.name if self.page == "Next bottle" else self.bottle["name"] if self.bottle else None
         self.location.set_text(f"{active}  /  {name}" if name else active)
-        self.new_button.set_sensitive(active != "Workspace" or "next" not in self.jobs)
+        self.new_button.set_sensitive(active != "Workspace" or
+                                      (bool(next_engine.executable()) and "next" not in self.jobs))
         body = box(spacing=15)
         body.add_css_class("page")
         self.scroll.set_child(body)
@@ -414,12 +415,14 @@ class Winux(Gtk.Application):
         body.append(soda)
         custom = panel("Nutty Redux Pro 1.0", f'{runner_status["nuttyredux"]}  ·  Pinned Soda base')
         custom.append(actions(button("Install runner", lambda: self.work(
-            "nuttyredux", "Downloading and verifying Soda…", core.install_nuttyredux), "suggested-action"),
-            button("Import runner folder", lambda: self.choose(
-                "Import a compatible runner", True, lambda path: self.work(
-                    "nuttyredux", "Importing runner…", lambda: core.import_nuttyredux(path))))))
+            "nuttyredux", "Downloading and verifying Soda…", core.install_nuttyredux), "suggested-action")))
         body.append(custom)
         body.append(panel("System Wine", runner_status["system"]))
+        local = panel("Imported Wine build", runner_status["local"])
+        local.append(actions(button("Import runner folder", lambda: self.choose(
+            "Import a compatible runner", True, lambda path: self.work(
+                "local-runner", "Importing runner…", lambda: core.import_runner(path))))))
+        body.append(local)
 
     def optimize(self, body):
         self.intro(body, "Optimize", "Apply the Performance profile to reduce Wine logging and use GameMode when available.")
