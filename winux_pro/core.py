@@ -2,8 +2,10 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import errno
 import fcntl
 import hashlib
+from http.client import IncompleteRead
 import json
 import os
 from pathlib import Path
@@ -13,10 +15,15 @@ import shutil
 import subprocess
 import tarfile
 from tempfile import TemporaryDirectory, NamedTemporaryFile
+from time import sleep
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
 import yaml
+
+from . import runner_archive
 
 CATALOG = "https://raw.githubusercontent.com/bottlesdevs/components/main/"
 REDUX = "nutty-redux-pro-1.0"
@@ -91,11 +98,23 @@ def list_bottles():
 
 def fetch(url, destination=None):
     request = Request(url, headers={"User-Agent": "Winux-Pro/1.0"})
-    with urlopen(request, timeout=45) as response:
-        if destination is None:
-            return response.read(2_000_000)
-        with destination.open("wb") as out:
-            shutil.copyfileobj(response, out, length=1024 * 1024)
+    for attempt in range(3):
+        try:
+            with urlopen(request, timeout=45) as response:
+                if destination is None:
+                    return response.read(2_000_000)
+                with destination.open("wb") as out:
+                    shutil.copyfileobj(response, out, length=1024 * 1024)
+                return
+        except HTTPError as error:
+            if error.code != 429 and not 500 <= error.code < 600:
+                raise RuntimeError(f"Couldn’t fetch Soda data from {urlsplit(url).hostname} (HTTP {error.code}).") from error
+            failure = error
+        except (URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
+            failure = error
+        if attempt < 2:
+            sleep(attempt + 1)
+    raise RuntimeError(f"Couldn’t reach {urlsplit(url).hostname} after three attempts. {failure}") from failure
 
 
 def latest_soda():
@@ -133,7 +152,31 @@ def install_soda():
 
 
 def download_soda(asset, archive):
+    require_runner_space(archive.parent, int(asset["file_size"]))
+    filename = Path(urlsplit(asset["url"]).path).name
+    home = Path.home()
+    caches = (xdg("XDG_DATA_HOME", ".local/share") / "bottles/temp",
+              home / ".var/app/com.usebottles.bottles/data/bottles/temp")
+    for cache in caches:
+        candidate = cache / filename
+        if not candidate.is_file():
+            continue
+        try:
+            if candidate.stat().st_size == int(asset["file_size"]):
+                shutil.copyfile(candidate, archive)
+                if archive_matches(asset, archive):
+                    return
+        except FileNotFoundError:
+            continue
+        archive.unlink(missing_ok=True)
     fetch(asset["url"], archive)
+    if not archive_matches(asset, archive):
+        raise RuntimeError("The Soda archive failed the Bottles catalog integrity check. Try the download again.")
+
+
+def archive_matches(asset, archive):
+    if archive.stat().st_size != int(asset["file_size"]):
+        return False
     with archive.open("rb") as stream:
         if "sha256" in asset:
             expected = asset["sha256"]
@@ -141,9 +184,28 @@ def download_soda(asset, archive):
         else:
             expected = asset["file_checksum"]
             digest = hashlib.file_digest(stream, lambda: hashlib.md5(usedforsecurity=False))
-    if (archive.stat().st_size != int(asset["file_size"])
-            or digest.hexdigest() != str(expected).lower()):
-        raise RuntimeError("The Soda archive failed the Bottles catalog integrity check.")
+    return digest.hexdigest() == str(expected).lower()
+
+
+def require_runner_space(folder, needed):
+    free = shutil.disk_usage(folder).free
+    if free < needed:
+        mib = 1024 ** 2
+        raise RuntimeError(f"Not enough free space in {folder}. Need {(needed + mib - 1) // mib} MiB "
+                           f"and have {free // mib} MiB available.")
+
+
+@contextmanager
+def runner_install_errors(destination):
+    try:
+        yield
+    except OSError as error:
+        if error.errno == errno.ENOSPC:
+            raise RuntimeError(f"The drive filled up while installing the runner in {destination}. "
+                               "Free some disk space and retry.") from error
+        raise
+    except (tarfile.TarError, EOFError) as error:
+        raise RuntimeError("Couldn’t unpack the Soda archive. Try the download again.") from error
 
 
 def require_redux_arch():
@@ -165,14 +227,14 @@ def install_runner(name, asset):
     if target.exists():
         raise RuntimeError(f"Move the incomplete runner directory out of {target} and retry.")
     MANAGED.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".runner-", dir=MANAGED) as staging:
+    with runner_install_errors(MANAGED), TemporaryDirectory(prefix=".runner-", dir=MANAGED) as staging:
         work = Path(staging)
         archive = work / "runner.tar.xz"
         download_soda(asset, archive)
         tree = work / "extract"
+        require_runner_space(work, runner_archive.payload_size(archive))
         tree.mkdir()
-        with tarfile.open(archive) as tar:
-            tar.extractall(tree, filter="data")
+        runner_archive.extract(archive, tree)
         roots = [path for path in tree.iterdir() if path.is_dir() and not path.is_symlink()]
         root = next((path for path in [tree, *roots] if valid_runner(path)), None)
         if root is None:
@@ -252,6 +314,28 @@ def runner_binary(version, binary):
     raise RuntimeError(f"{binary} is unavailable for {version}. Open Runners to set it up.")
 
 
+def wine_host_issue(output):
+    versions = re.findall(r"GLIBC_(\d+(?:\.\d+)+)['`].*not found", output)
+    if not versions:
+        return None
+    lowest = max(versions, key=lambda version: tuple(map(int, version.split("."))))
+    return (f"This Soda build requires glibc {lowest} or newer. "
+            "On this system you can use System Wine in the classic Library.")
+
+
+def runner_launch_issue(version):
+    binary = runner_binary(version, "wine")
+    try:
+        result = subprocess.run([binary, "--version"], capture_output=True, text=True,
+                                errors="replace", timeout=15, check=False)
+    except subprocess.TimeoutExpired:
+        return "Wine did not respond to its version check."
+    if result.returncode:
+        output = (result.stderr or result.stdout).strip()
+        return wine_host_issue(output) or output[-1500:] or f"Wine exited with code {result.returncode}."
+    return None
+
+
 def command_env(bottle, prefix, profile=True):
     env = os.environ.copy()
     env["WINEPREFIX"] = str(prefix)
@@ -290,10 +374,16 @@ def new_bottle(name, family, profile, source=None, snapshot=None):
         prefix = staging / "prefix"
         if source is None:
             env = command_env(bottle, prefix, profile=False)
-            with (staging / "launch.log").open("wb") as logs:
-                subprocess.run([env["WINE"], "wineboot", "-i"], env=env, stdout=logs,
-                               stderr=subprocess.STDOUT, check=True)
-                subprocess.run([env["WINESERVER"], "-w"], env=env, check=True)
+            log = staging / "launch.log"
+            try:
+                with log.open("wb") as logs:
+                    subprocess.run([env["WINE"], "wineboot", "-i"], env=env, stdout=logs,
+                                   stderr=subprocess.STDOUT, check=True)
+                    subprocess.run([env["WINESERVER"], "-w"], env=env, check=True)
+            except subprocess.CalledProcessError as error:
+                with log.open("rb") as logs:
+                    detail = logs.read(4096).decode(errors="replace").strip()
+                raise RuntimeError(wine_host_issue(detail) or detail or str(error)) from error
             check_prefix(prefix)
         else:
             source = Path(source).resolve(strict=True)

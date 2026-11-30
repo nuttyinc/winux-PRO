@@ -7,7 +7,7 @@ case "${1:-}" in
 Usage: bash install.sh
 Installs Winux Pro for your Linux user. Run Winux Pro from your application menu.
 Requires Python 3.11+, Python GI bindings, GTK 4.6+, and PyYAML.
-A standalone download needs curl and tar. Wine, Winetricks, and GameMode
+A standalone download needs curl. Wine, Winetricks, and GameMode
 are optional system packages. See https://github.com/nuttyinc/winux-PRO.
 HELP
     exit 0
@@ -24,8 +24,7 @@ fi
 check_python() {
   "$1" - <<'PY'
 import sys
-import tarfile
-assert sys.version_info >= (3, 11) and hasattr(tarfile, "data_filter")
+assert sys.version_info >= (3, 11)
 import gi
 import yaml
 gi.require_version("Gtk", "4.0")
@@ -53,16 +52,16 @@ if [[ ! -f $source_dir/winux_pro/__main__.py || ! -f $source_dir/LICENSE ]]; the
   stage=$(mktemp -d)
   trap 'rm -rf -- "$stage"' EXIT
   curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
-    https://codeload.github.com/nuttyinc/winux-PRO/tar.gz/refs/heads/main \
-    --output "$stage/winux.tar.gz"
+    https://codeload.github.com/nuttyinc/winux-PRO/zip/refs/heads/main \
+    --output "$stage/winux.zip"
   "$python" - "$stage" <<'PY'
 from pathlib import Path
 import sys
-import tarfile
+from zipfile import ZipFile
 
 stage = Path(sys.argv[1])
-with tarfile.open(stage / "winux.tar.gz") as archive:
-    archive.extractall(stage, filter="data")
+with ZipFile(stage / "winux.zip") as archive:
+    archive.extractall(stage)
 PY
   unpacked=("$stage"/winux-PRO-*)
   [[ ${#unpacked[@]} -eq 1 && -d ${unpacked[0]} ]]

@@ -1,5 +1,6 @@
 import hashlib
 from pathlib import Path
+from urllib.error import URLError
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
@@ -100,3 +101,28 @@ fi
             core.install_nuttyredux()
         self.assertTrue(core.valid_runner(core.MANAGED / core.REDUX))
         self.assertEqual(core.runner_family(core.LOCAL_RUNNER), "local")
+
+    def test_low_disk_space_leaves_no_partial_runner(self):
+        asset = {"url": "https://example.invalid/soda", "file_size": 2048}
+        with patch.object(core, "latest_soda", return_value=("soda-11.0-10", asset)), \
+             patch.object(core.shutil, "disk_usage") as usage, patch.object(core, "fetch") as fetch:
+            usage.return_value.free = 1024
+            with self.assertRaisesRegex(RuntimeError, "Not enough free space"):
+                core.install_soda()
+        fetch.assert_not_called()
+        self.assertEqual(list(core.MANAGED.iterdir()), [])
+
+    def test_network_error_retries_then_reports_the_host(self):
+        with patch.object(core, "urlopen", side_effect=URLError("connection closed")) as request, \
+             patch.object(core, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "example.invalid after three attempts"):
+                core.fetch("https://example.invalid/catalog")
+        self.assertEqual(request.call_count, 3)
+
+    def test_runner_reports_a_missing_glibc_version(self):
+        output = "wine: libc.so.6: version `GLIBC_2.38' not found (required by ntdll.so)"
+        with patch.object(core, "runner_binary", return_value="/runner/bin/wine"), \
+             patch.object(core.subprocess, "run") as launch:
+            launch.return_value.returncode = 1
+            launch.return_value.stderr = output
+            self.assertIn("glibc 2.38 or newer", core.runner_launch_issue("soda-11.0-10"))

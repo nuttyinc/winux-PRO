@@ -104,6 +104,8 @@ jobs:
           bash dist/winux-pro-linux-x86_64/install.sh
           "$HOME/.local/bin/winux-pro" --version
           test -x "$(find "$XDG_DATA_HOME/winux-pro/app" -name bottles-next-cli -print -quit)"
+      - name: Install and verify both public runner downloads
+        run: timeout 8m /usr/bin/python3 scripts/smoke.py runners
 
   release:
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
@@ -112,6 +114,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: winux-pro-linux-x86_64
@@ -124,6 +127,9 @@ jobs:
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS --verify-tag --generate-notes
-          elif ! gh release view v1.0.0 >/dev/null 2>&1; then
-            gh release create v1.0.0 dist/*.tar.gz dist/SHA256SUMS --target "$GITHUB_SHA" --generate-notes
+          else
+            tag="v$(python3 -c 'from winux_pro import __version__; print(__version__)')"
+            if ! gh release view "$tag" >/dev/null 2>&1; then
+              gh release create "$tag" dist/*.tar.gz dist/SHA256SUMS --target "$GITHUB_SHA" --generate-notes
+            fi
           fi

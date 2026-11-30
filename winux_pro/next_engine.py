@@ -10,7 +10,7 @@ import tarfile
 from tempfile import TemporaryDirectory, TemporaryFile
 from uuid import UUID
 
-from . import core
+from . import core, runner_archive
 
 REDUX_NAME = "Nutty Redux Pro"
 REDUX_VERSION = "1.0.0"
@@ -65,7 +65,8 @@ def _command(*args, timeout=90):
             raise RuntimeError("Bottles Next exceeded the time limit. Refresh the workspace and retry.") from error
         if result.returncode:
             detail = _read_capture(errors, limit=3000) or _read_capture(output, limit=3000)
-            raise RuntimeError(detail.strip() or f"Bottles Next exited with code {result.returncode}.")
+            raise RuntimeError(core.wine_host_issue(detail) or detail.strip() or
+                               f"Bottles Next exited with code {result.returncode}.")
         return _read_capture(output)
 
 
@@ -122,22 +123,15 @@ def runtime_ids():
         raise RuntimeError("The matching WineBridge binary is missing. Install the complete Linux bundle.")
     if runner_id and bridge_id:
         return runner_id, bridge_id
-    with TemporaryDirectory(prefix="winux-pro-next-") as temporary:
+    data = core.ROOT / "next"
+    data.mkdir(parents=True, exist_ok=True)
+    with core.runner_install_errors(data), TemporaryDirectory(prefix=".runner-", dir=data) as temporary:
         folder = Path(temporary)
         if runner_id is None:
             archive = folder / "soda.tar.xz"
             core.download_soda(core.REDUX_ASSET, archive)
-            # Next treats the one top-level directory as the addon payload.
-            tree = folder / "soda"
-            tree.mkdir()
-            with tarfile.open(archive) as source:
-                source.extractall(tree, filter="data")
-            roots = [path for path in tree.iterdir() if path.is_dir() and not path.is_symlink()]
-            root = next((path for path in [tree, *roots] if core.valid_runner(path)), None)
-            if root is None:
-                raise RuntimeError("The pinned Soda archive does not contain a Wine runner.")
-            with tarfile.open(archive, "w:xz", preset=1) as target:
-                target.add(root, arcname="nutty-redux-pro")
+            core.require_runner_space(folder, runner_archive.payload_size(archive))
+            # The verified Soda release already has the single payload directory Next expects.
             runner_id = _import(archive, "wine", REDUX_NAME, REDUX_VERSION)
         if bridge_id is None:
             archive = folder / "bridge.tar.gz"

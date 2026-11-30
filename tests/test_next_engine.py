@@ -75,12 +75,13 @@ class NextEngineTests(unittest.TestCase):
         bridge = self.root / "WineBridge.exe"
         bridge.touch()
         expected = {
-            "wine": {"nutty-redux-pro", "nutty-redux-pro/bin", "nutty-redux-pro/bin/wine",
-                     "nutty-redux-pro/bin/wineserver"},
+            "wine": {"upstream", "upstream/bin", "upstream/bin/wine", "upstream/bin/wineserver"},
             "winebridge": {"winebridge", "winebridge/bottles-winebridge.exe"},
         }
 
         def verify_archive(path, kind, _name, _version):
+            if kind == "wine":
+                self.assertEqual(path.read_bytes(), source.read_bytes())
             with tarfile.open(path) as archive:
                 self.assertEqual(set(archive.getnames()), expected[kind])
             return kind

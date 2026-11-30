@@ -38,10 +38,19 @@ def next_backend():
     assert next_engine.list_prefixes() == []
 
 
+def runners():
+    from winux_pro import core
+
+    soda = core.install_soda()
+    subprocess.run([core.runner_binary(soda, "wine"), "--version"], check=True)
+    core.install_nuttyredux()
+    subprocess.run([core.runner_binary(core.REDUX, "wine"), "--version"], check=True)
+
+
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     with TemporaryDirectory() as temporary:
         for key, folder in (("DATA", "d"), ("STATE", "s"), ("CACHE", "c"), ("CONFIG", "f")):
             os.environ[f"XDG_{key}_HOME"] = str(Path(temporary) / folder)
         os.environ.pop("XDG_RUNTIME_DIR", None)
-        {"classic": classic, "next": next_backend}[sys.argv[1]]()
+        {"classic": classic, "next": next_backend, "runners": runners}[sys.argv[1]]()

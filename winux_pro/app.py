@@ -407,15 +407,15 @@ class Winux(Gtk.Application):
         self.intro(body, "Compatibility runners", "Choose the Wine build each bottle uses.")
         runner_status = core.runner_status()
         soda = panel("Soda", runner_status["soda"])
-        soda.append(actions(button("Install latest stable", lambda: self.work(
-            "soda", "Checking and downloading Soda…", core.install_soda), "suggested-action")))
+        soda.append(actions(button("Install latest stable", lambda: self.install_checked_runner(
+            "soda", core.install_soda), "suggested-action")))
         versions = core.soda_installed()
         if versions:
             soda.append(label("Installed  •  " + ", ".join(versions), "muted"))
         body.append(soda)
         custom = panel("Nutty Redux Pro 1.0", f'{runner_status["nuttyredux"]}  ·  Pinned Soda base')
-        custom.append(actions(button("Install runner", lambda: self.work(
-            "nuttyredux", "Downloading and verifying Soda…", core.install_nuttyredux), "suggested-action")))
+        custom.append(actions(button("Install runner", lambda: self.install_checked_runner(
+            "nuttyredux", core.install_nuttyredux, core.REDUX), "suggested-action")))
         body.append(custom)
         body.append(panel("System Wine", runner_status["system"]))
         local = panel("Imported Wine build", runner_status["local"])
@@ -423,6 +423,18 @@ class Winux(Gtk.Application):
             "Import a compatible runner", True, lambda path: self.work(
                 "local-runner", "Importing runner…", lambda: core.import_runner(path))))))
         body.append(local)
+
+    def install_checked_runner(self, key, install, version=None):
+        def task():
+            installed = install()
+            return (installed if version else f"{installed} installed",
+                    core.runner_launch_issue(version or installed))
+
+        def done(result, error):
+            if error is None and result[1]:
+                self.message("Runner files installed", result[1])
+
+        self.work(key, "Downloading, verifying, and preparing the runner…", task, complete=done)
 
     def optimize(self, body):
         self.intro(body, "Optimize", "Apply the Performance profile to reduce Wine logging and use GameMode when available.")
